@@ -11,6 +11,7 @@ const save = (s) => localStorage.setItem(KEY, JSON.stringify(s));
 
 // --- alarm: scheduled on the audio clock, so a minimised window still rings on time ---
 let audio;
+let anchor; // wall-clock time at which the audio clock read zero
 const silence = () => { audio?.close(); audio = null; };
 
 function beeps(at) {
@@ -19,25 +20,35 @@ function beeps(at) {
     const osc = audio.createOscillator();
     const gain = audio.createGain();
     const t = audio.currentTime + at + Math.floor(i / 4) * 2 + (i % 4) * 0.3;
-    osc.frequency.value = i % 2 ? 660 : 880;
-    gain.gain.setValueAtTime(0.3, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    // A square wave at full volume cuts through far better than a soft sine.
+    osc.type = 'square';
+    osc.frequency.value = i % 2 ? 784 : 1047;
+    gain.gain.setValueAtTime(0.9, t);
+    gain.gain.setValueAtTime(0.9, t + 0.22);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.27);
     osc.connect(gain).connect(audio.destination);
     osc.start(t);
     osc.stop(t + 0.28);
   }
 }
 
-// ponytail: the audio clock stops while the computer sleeps, so the alarm would be late.
 function schedule() {
   silence();
   const t = load().timer;
   if (t.phase === 'idle' || t.phase === 'video' || t.left != null) return;
   audio = new AudioContext();
+  anchor = Date.now();
   const end = L.remaining(t, Date.now()) / 1000;
   beeps(end);
   // With videos, the break's start isn't known yet; its alarm is set when it starts.
   if (t.phase === 'work' && !V.getVideos().length) beeps(end + (L.lengths(t.night).break * MIN) / 1000);
+}
+
+// The audio clock stalls while sound is blocked, the computer sleeps or the output device
+// changes, which would ring late. Once it runs again, schedule from the real time left.
+function resync() {
+  if (audio?.state === 'running' && (Date.now() - anchor) / 1000 - audio.currentTime > 1) schedule();
+  $('sound-hint').hidden = audio?.state !== 'suspended';
 }
 
 // --- history ---
@@ -188,6 +199,7 @@ function tick() {
     if (Notification.permission === 'granted' && (was === 'work' || is === 'idle'))
       new Notification(was === 'work' ? 'Work block done. Take a break.' : 'Break over. Press Start when ready.');
   }
+  resync();
   render(after);
   syncVideo(after.timer);
 }
@@ -241,7 +253,7 @@ $('import').onchange = async (e) => {
 };
 
 // After a reload the browser blocks sound until the first click.
-addEventListener('pointerdown', (e) => { if (!audio && !e.target.closest('button')) schedule(); });
+addEventListener('pointerdown', () => { if (audio?.state !== 'running') schedule(); });
 // Another tab changed the timer: that tab now owns the alarm.
 addEventListener('storage', silence);
 

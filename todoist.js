@@ -64,7 +64,7 @@ const close = (task) => call(`/tasks/${encodeURIComponent(task.id)}/close`, { me
 // Asks before completing. Resolves to the chosen action, or '' when cancelled.
 function ask(task, text) {
   const dialog = $('confirm');
-  $('confirm-text').textContent = `Complete "${text}"?`;
+  $('confirm-text').textContent = text;
   $('confirm-forever').hidden = !task.due?.is_recurring;
   $('confirm-tomorrow').hidden = !!task.due?.is_recurring;
   $('confirm-done').textContent = task.due?.is_recurring ? 'Complete this time' : 'Complete';
@@ -207,20 +207,6 @@ function item(task) {
     saveOrder();
   };
 
-  const postpone = button('→ Tomorrow', `Move "${text}" to tomorrow`);
-  postpone.onclick = async () => {
-    postpone.disabled = true;
-    try {
-      await setDue([task], tomorrowDue);
-      li.remove();
-      showOverdue();
-      note(`"${text}" moved to tomorrow.`);
-    } catch (error) {
-      postpone.disabled = false;
-      note(explain(error));
-    }
-  };
-
   li.dataset.id = task.id;
   li.draggable = true;
   li.ondragstart = (e) => {
@@ -238,7 +224,7 @@ function item(task) {
     src: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/emerald/${monId}.png`,
   });
   mon.onerror = () => (mon.style.visibility = 'hidden');
-  li.append(handle, mon, label, projectTag(task.project_id), late, count, worked, postpone);
+  li.append(handle, mon, label, projectTag(task.project_id), late, count, worked);
   // One-off tasks stand out with a gym badge; anything that repeats doesn't.
   if (!task.due?.is_recurring) {
     li.classList.add('special');
@@ -253,6 +239,12 @@ function item(task) {
     if (!choice) return (box.checked = false);
     box.disabled = true;
     try {
+      if (choice === 'postpone') {
+        await setDue([task], tomorrowDue);
+        li.remove();
+        showOverdue();
+        return note(`"${text}" moved to tomorrow.`);
+      }
       // forever: drop the repeat first. tomorrow: add a daily one, so closing moves it on.
       if (choice === 'forever') await setDue([task], onceDue);
       if (choice === 'tomorrow') await setDue([task], dailyDue);

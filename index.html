@@ -25,6 +25,7 @@
       <button id="stop" hidden>Stop</button>
     </div>
     <p>Worked today: <strong id="today">0</strong> min · Streak: <strong id="streak">0</strong> days</p>
+    <p id="sound-hint" role="alert" hidden>Click anywhere to turn the alarm sound on.</p>
     <p id="start-line" hidden><span id="start-time"></span> <strong id="start-change" class="change"></strong></p>
     <p id="gap" hidden><span id="gap-time"></span> <strong id="gap-change" class="change"></strong></p>
     </div>
@@ -101,6 +102,7 @@
         <button id="confirm-done" class="primary" value="done"></button>
         <button id="confirm-tomorrow" value="tomorrow">Complete and repeat daily</button>
         <button id="confirm-forever" value="forever">Complete for good</button>
+        <button value="postpone">→ Tomorrow</button>
         <button value="" autofocus>Cancel</button>
       </div>
     </form>
