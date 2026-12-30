@@ -1,0 +1,58 @@
+:root { color-scheme: dark; --accent: #f97352; }
+body {
+  margin: 0; min-height: 100vh; display: grid; place-items: center;
+  background: #14161a; color: #eceef1; font: 16px/1.5 system-ui, sans-serif; text-align: center;
+}
+body[data-phase="break"] { --accent: #4fc38a; }
+#phase { margin: 0; color: var(--accent); font-size: 1.25rem; text-transform: uppercase; letter-spacing: .15em; }
+#clock { margin: 0; font-size: clamp(5rem, 22vw, 11rem); font-weight: 200; font-variant-numeric: tabular-nums; }
+.controls { display: flex; gap: .75rem; justify-content: center; }
+button, .button {
+  font: inherit; color: inherit; background: #252930; border: 1px solid #3a404a;
+  border-radius: 8px; padding: .6rem 1.6rem; cursor: pointer;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: #14161a; font-weight: 600; }
+[hidden] { display: none; }
+footer { margin-top: 3rem; display: flex; gap: .5rem; justify-content: center; }
+footer button, footer .button { font-size: .85rem; padding: .35rem .8rem; opacity: .7; }
+.button input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.button:focus-within { outline: 2px solid var(--accent); }
+
+main { width: min(40rem, 92vw); padding: 2rem 0; }
+section { margin-top: 3rem; }
+section header { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; align-items: center; font-size: .9rem; }
+h2 { font-size: 1rem; margin: 0; width: 100%; }
+#goal, #token { width: 4.5rem; font: inherit; color: inherit; background: #252930; border: 1px solid #3a404a; border-radius: 6px; }
+#token { width: 16rem; max-width: 100%; }
+#readout { min-height: 1.5em; }
+.plot { position: relative; height: 12rem; border-bottom: 1px solid #3a404a; }
+#bars, #axis { display: flex; gap: 2px; }
+#bars { height: 100%; }
+.col { flex: 1; display: flex; align-items: flex-end; justify-content: center; }
+.col i { width: 100%; max-width: 24px; background: #3987e5; border-radius: 4px 4px 0 0; }
+.col:hover, .col:focus-visible { background: #ffffff10; outline: none; }
+#goal-line { position: absolute; left: 0; right: 0; border-top: 1px dashed #9aa0aa; pointer-events: none; }
+#goal-line span { position: absolute; right: 0; bottom: 0; font-size: .75rem; color: #9aa0aa; }
+#axis span { flex: 1; min-width: 0; display: flex; justify-content: center; white-space: nowrap; font-size: .75rem; color: #9aa0aa; }
+details { margin-top: 1rem; font-size: .9rem; }
+table { margin: .5rem auto; border-collapse: collapse; }
+td, th { padding: .15rem 1rem; font-variant-numeric: tabular-nums; }
+#task-list { list-style: none; padding: 0; text-align: left; }
+#task-list li { display: flex; gap: .6rem; align-items: center; padding: .35rem 0; border-bottom: 1px solid #252930; }
+#task-list label { flex: 1; min-width: 0; display: flex; gap: .6rem; align-items: baseline; cursor: pointer; overflow-wrap: anywhere; }
+#task-list small { color: #9aa0aa; white-space: nowrap; }
+#task-list button { font-size: .8rem; padding: .15rem .6rem; white-space: nowrap; }
+#task-list .handle { cursor: grab; background: none; border: 0; color: #9aa0aa; font-size: 1rem; }
+#token-form { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; align-items: center; margin-top: .75rem; }
+#task-list .late { color: var(--accent); }
+#reschedule { font-size: .85rem; padding: .35rem .8rem; }
+#video { width: min(60rem, 94vw); background: #14161a; color: inherit; border: 1px solid #3a404a; border-radius: 12px; }
+#video::backdrop { background: #000e; }
+#video-box { position: relative; aspect-ratio: 16 / 9; background: #000; }
+#video-box iframe { width: 100%; height: 100%; border: 0; }
+.shield { position: absolute; inset: 0; }
+#video-form { display: flex; flex-direction: column; gap: .5rem; align-items: center; margin-top: 1rem; }
+#video-links { width: 100%; box-sizing: border-box; font: inherit; color: inherit; background: #252930; border: 1px solid #3a404a; border-radius: 6px; }
+#video-list { list-style: none; padding: 0; }
+#video-list li { display: flex; gap: .75rem; justify-content: center; align-items: center; margin: .5rem 0; }
+#video-list button { font-size: .8rem; padding: .25rem .7rem; }

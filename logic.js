@@ -1,0 +1,118 @@
+// Pure timer logic. `min` is the length of one "minute" in ms (1000 in test mode).
+export const WORK = 30;
+export const BREAK = 10;
+export const VIDEO_WAIT = 10; // longest wait for an unwatched video
+
+export const dayKey = (ms) => {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+export const idle = () => ({ phase: 'idle' });
+
+export const start = (phase, now, min) => {
+  const dur = { work: WORK, video: VIDEO_WAIT, break: BREAK }[phase] * min;
+  return { phase, dur, endsAt: now + dur, left: null, day: dayKey(now) };
+};
+
+export const remaining = (t, now) => Math.max(0, Math.min(t.dur, t.left ?? t.endsAt - now));
+export const pause = (t, now) => ({ ...t, left: remaining(t, now), endsAt: null });
+export const resume = (t, now) => ({ ...t, endsAt: now + t.left, left: null });
+
+const credit = (log, day, ms, min) =>
+  ms < min ? log : { ...log, [day]: (log[day] || 0) + ms / min };
+
+// Stop early: keep the minutes actually worked.
+export const stop = (state, now, min) => {
+  const t = state.timer;
+  const log = t.phase === 'work' ? credit(state.log, t.day, t.dur - remaining(t, now), min) : state.log;
+  return { ...state, log, timer: idle() };
+};
+
+// The video is over or skipped: the break starts now.
+export const endVideo = (state, now, min) =>
+  state.timer.phase === 'video' ? { ...state, timer: start('break', now, min) } : state;
+
+// Once it plays, the video gets its own length (plus margin) and no more.
+// Set once, so a reload gives no extra time; `speedChanged` recalculates it.
+export const limitVideo = (state, now, ms, speedChanged = false) =>
+  state.timer.phase === 'video' && (speedChanged || !state.timer.limited)
+    ? { ...state, timer: { ...state.timer, dur: ms, endsAt: now + ms, limited: true } }
+    : state;
+
+// Apply every phase that has ended: work -> (video) -> break -> idle. Safe after a long absence.
+export const advance = (state, now, min, hasVideos = false) => {
+  let { timer: t, log } = state;
+  while (t.phase !== 'idle' && t.left == null && now >= t.endsAt) {
+    if (t.phase === 'work') {
+      log = credit(log, t.day, t.dur, min);
+      t = start(hasVideos ? 'video' : 'break', t.endsAt, min);
+    } else t = t.phase === 'video' ? start('break', t.endsAt, min) : idle();
+  }
+  return t === state.timer ? state : { ...state, log, timer: t };
+};
+
+// The last n calendar days, oldest first. Noon avoids daylight-saving surprises.
+export const lastDays = (log, now, n) =>
+  Array.from({ length: n }, (_, i) => {
+    const date = new Date(now);
+    date.setHours(12, 0, 0, 0);
+    date.setDate(date.getDate() - (n - 1 - i));
+    const key = dayKey(date);
+    return { key, date, min: log[key] || 0 };
+  });
+
+// Consecutive days meeting the goal. An unfinished today doesn't break it.
+export const streak = (log, goal, now) => {
+  const date = new Date(now);
+  date.setHours(12, 0, 0, 0);
+  const met = () => (log[dayKey(date)] || 0) >= goal;
+  let count = met() ? 1 : 0;
+  for (date.setDate(date.getDate() - 1); met(); date.setDate(date.getDate() - 1)) count++;
+  return count;
+};
+
+// Tasks in the saved order; ones not in it keep their incoming order, after the rest.
+export const sortByOrder = (tasks, order) => {
+  const rank = (t) => (order.includes(t.id) ? order.indexOf(t.id) : order.length);
+  return [...tasks].sort((a, b) => rank(a) - rank(b));
+};
+
+// Todoist due dates. A date ending in Z is a fixed-timezone instant; others are local.
+export const dueDay = (due) => (due.date.endsWith('Z') ? dayKey(new Date(due.date)) : due.date.slice(0, 10));
+export const isOverdue = (due, now) => !!due && dueDay(due) < dayKey(now);
+export const isDaily = (due) =>
+  !!due?.is_recurring &&
+  /^\s*(every!?\s+(day|morning|evening|night)|daily|todos os dias|diariamente)(\s|$)/i.test(due.string);
+
+// The same due, moved to today. A repeat survives only if its text is sent along with the date.
+export const todayDue = ({ date, timezone, lang, string, is_recurring }, now) => {
+  let moved = dayKey(now) + date.slice(10);
+  if (date.endsWith('Z')) {
+    const at = new Date(date);
+    const today = new Date(now);
+    at.setFullYear(today.getFullYear(), today.getMonth(), today.getDate());
+    moved = at.toISOString().replace(/\.\d+Z$/, 'Z');
+  }
+  return { date: moved, timezone, lang, ...(is_recurring && { string, is_recurring }) };
+};
+
+export const youtubeId = (url) =>
+  url.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:\S*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})(?![\w-])/)?.[1] ?? null;
+
+// Random, with no repeats until every video has played. `random` is in [0, 1).
+export const pickVideo = (list, seen, random) => {
+  let kept = seen.filter((id) => list.includes(id));
+  let pool = list.filter((id) => !kept.includes(id));
+  if (!pool.length) {
+    pool = list.length > 1 ? list.filter((id) => id !== kept.at(-1)) : list;
+    kept = [];
+  }
+  const id = pool[Math.floor(random * pool.length)];
+  return { id, seen: [...kept, id] };
+};
+
+export const validLog = (log) =>
+  !!log && typeof log === 'object' && !Array.isArray(log) &&
+  Object.entries(log).every(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isFinite(v) && v >= 0);

@@ -1,0 +1,201 @@
+import * as L from './logic.js';
+import * as V from './videos.js';
+
+const fast = new URLSearchParams(location.search).has('fast');
+const MIN = fast ? 1000 : 60000;
+const KEY = fast ? 'prod-fast' : 'prod';
+const $ = (id) => document.getElementById(id);
+
+const load = () => ({ timer: L.idle(), log: {}, goal: 180, ...JSON.parse(localStorage.getItem(KEY) || '{}') });
+const save = (s) => localStorage.setItem(KEY, JSON.stringify(s));
+
+// --- alarm: scheduled on the audio clock, so a minimised window still rings on time ---
+let audio;
+const silence = () => { audio?.close(); audio = null; };
+
+function beeps(at) {
+  // 5 bursts of 4 beeps, one burst every 2 s: about 10 s of ringing.
+  for (let i = 0; i < 20; i++) {
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    const t = audio.currentTime + at + Math.floor(i / 4) * 2 + (i % 4) * 0.3;
+    osc.frequency.value = i % 2 ? 660 : 880;
+    gain.gain.setValueAtTime(0.3, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + 0.28);
+  }
+}
+
+// ponytail: the audio clock stops while the computer sleeps, so the alarm would be late.
+function schedule() {
+  silence();
+  const t = load().timer;
+  if (t.phase === 'idle' || t.phase === 'video' || t.left != null) return;
+  audio = new AudioContext();
+  const end = L.remaining(t, Date.now()) / 1000;
+  beeps(end);
+  // With videos, the break's start isn't known yet; its alarm is set when it starts.
+  if (t.phase === 'work' && !V.getVideos().length) beeps(end + (L.BREAK * MIN) / 1000);
+}
+
+// --- history ---
+const fmt = (date, opts) => date.toLocaleDateString('en-GB', opts);
+let drawn;
+
+// Rebuilt only when something changed, so hovering and the open table survive each tick.
+function renderHistory({ log, goal }) {
+  const now = Date.now();
+  const n = Number(document.querySelector('[name=range]:checked').value);
+  const signature = JSON.stringify([log, goal, n, L.dayKey(now)]);
+  if (signature === drawn) return;
+  drawn = signature;
+
+  const days = L.lastDays(log, now, n);
+  const top = Math.max(goal, ...days.map((d) => d.min)) * 1.15;
+  const describe = (d) => `${fmt(d.date, { weekday: 'short', day: 'numeric', month: 'short' })}: ${Math.floor(d.min)} min`;
+
+  $('streak').textContent = L.streak(log, goal, now);
+  if (document.activeElement !== $('goal')) $('goal').value = goal;
+  $('readout').textContent = describe(days.at(-1));
+  $('goal-line').style.bottom = `${(goal / top) * 100}%`;
+  $('goal-label').textContent = `goal ${goal}`;
+  $('bars').replaceChildren(...days.map((d) => {
+    const col = document.createElement('div');
+    col.className = 'col';
+    col.tabIndex = 0;
+    col.setAttribute('aria-label', describe(d));
+    col.onpointerenter = col.onfocus = () => ($('readout').textContent = describe(d));
+    const bar = document.createElement('i');
+    bar.style.height = `${(d.min / top) * 100}%`;
+    col.append(bar);
+    return col;
+  }));
+  $('axis').replaceChildren(...days.map((d, i) => {
+    const tick = document.createElement('span');
+    if (n === 7) tick.textContent = fmt(d.date, { weekday: 'short' });
+    else if ((n - 1 - i) % 7 === 0) tick.textContent = fmt(d.date, { day: 'numeric', month: 'short' });
+    return tick;
+  }));
+  $('rows').replaceChildren(...[...days].reverse().map((d) => {
+    const row = document.createElement('tr');
+    row.append(...[fmt(d.date, { weekday: 'short', day: 'numeric', month: 'short' }), Math.floor(d.min)]
+      .map((text) => Object.assign(document.createElement('td'), { textContent: text })));
+    return row;
+  }));
+}
+
+// --- rendering ---
+function render(s) {
+  const t = s.timer;
+  const running = t.phase !== 'idle';
+  const ms = running ? L.remaining(t, Date.now()) : L.WORK * MIN;
+  const secs = Math.ceil((ms / MIN) * 60);
+  const clock = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+  const label = { idle: 'Ready', work: 'Work', video: 'Video', break: 'Break' }[t.phase] + (t.left != null ? ' (paused)' : '');
+
+  $('clock').textContent = clock;
+  if ($('phase').textContent !== label) $('phase').textContent = label;
+  document.body.dataset.phase = t.phase;
+  document.title = running ? `${clock} ${label}` : 'Focus';
+  $('start').hidden = running;
+  $('pause').hidden = !running;
+  $('pause').textContent = t.left != null ? 'Resume' : 'Pause';
+  $('stop').hidden = !running;
+  $('stop').textContent = t.phase === 'break' ? 'Skip break' : 'Stop';
+  $('today').textContent = Math.floor(s.log[L.dayKey(Date.now())] || 0);
+  renderHistory(s);
+}
+
+const advance = (s) => L.advance(s, Date.now(), MIN, V.getVideos().length > 0);
+
+// Show the video while the timer is in its video phase, and only then.
+function syncVideo(t) {
+  if (t.phase === 'video' && V.mode !== 'timer') {
+    V.playAfterWork({
+      onDone: () => {
+        save(L.endVideo(load(), Date.now(), MIN));
+        schedule();
+        tick();
+      },
+      onPlaying: (ms, changed) => save(L.limitVideo(load(), Date.now(), ms, changed)),
+    }, fast ? 1000 : 10000);
+  } else if (t.phase !== 'video' && V.mode === 'timer') V.close();
+}
+
+function tick() {
+  const before = load();
+  const after = advance(before);
+  if (after !== before) {
+    save(after);
+    const was = before.timer.phase;
+    const is = after.timer.phase;
+    if (was === 'video' && is === 'break') schedule(); // the video hit its time limit
+    if (Notification.permission === 'granted' && (was === 'work' || is === 'idle'))
+      new Notification(was === 'work' ? 'Work block done. Take a break.' : 'Break over. Press Start when ready.');
+  }
+  render(after);
+  syncVideo(after.timer);
+}
+
+function act(change) {
+  save(change(load()));
+  schedule();
+  tick();
+}
+
+// --- controls ---
+$('start').onclick = () => {
+  if (Notification.permission === 'default') Notification.requestPermission();
+  navigator.storage?.persist();
+  act((s) => ({ ...s, timer: L.start('work', Date.now(), MIN) }));
+};
+$('pause').onclick = () => act((s) => ({
+  ...s,
+  timer: s.timer.left != null ? L.resume(s.timer, Date.now()) : L.pause(s.timer, Date.now()),
+}));
+$('stop').onclick = () => act((s) => L.stop(advance(s), Date.now(), MIN));
+
+$('goal').onchange = (e) => {
+  const goal = Math.round(Number(e.target.value));
+  if (goal >= 1 && goal <= 1440) save({ ...load(), goal });
+  else e.target.value = load().goal;
+  tick();
+};
+document.querySelectorAll('[name=range]').forEach((r) => (r.onchange = tick));
+
+$('export').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ log: load().log, goal: load().goal, videos: V.getVideos() })], { type: 'application/json' }));
+  a.download = `focus-backup-${L.dayKey(Date.now())}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+$('import').onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  let log, goal, videos;
+  try { ({ log, goal, videos } = JSON.parse(await file.text())); } catch {}
+  if (!L.validLog(log)) return alert('That file is not a Focus backup.');
+  if (!confirm('Replace your current history and videos with this backup?')) return;
+  if (Array.isArray(videos)) V.setVideos(videos.filter((id) => /^[\w-]{11}$/.test(id)));
+  act((s) => ({ ...s, log, goal: goal >= 1 && goal <= 1440 ? goal : s.goal }));
+};
+
+// After a reload the browser blocks sound until the first click.
+addEventListener('pointerdown', (e) => { if (!audio && !e.target.closest('button')) schedule(); });
+// Another tab changed the timer: that tab now owns the alarm.
+addEventListener('storage', silence);
+
+// A worker's interval is not slowed down like a hidden page's.
+new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 250)']))).onmessage = tick;
+tick();
+schedule();
+if (load().timer.phase === 'idle') V.welcome();
+// Left open overnight: the first return of the day gets the welcome too.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && load().timer.phase === 'idle') V.welcome();
+});

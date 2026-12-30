@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Focus</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <meta name="theme-color" content="#14161a">
+</head>
+<body data-phase="idle">
+  <main>
+    <p id="phase" aria-live="polite">Ready</p>
+    <p id="clock" role="timer">30:00</p>
+    <div class="controls">
+      <button id="start" class="primary">Start</button>
+      <button id="pause" hidden>Pause</button>
+      <button id="stop" hidden>Stop</button>
+    </div>
+    <p>Worked today: <strong id="today">0</strong> min · Streak: <strong id="streak">0</strong> days</p>
+
+    <section id="tasks" aria-labelledby="tasks-title" hidden>
+      <h2 id="tasks-title">Today in Todoist</h2>
+      <p id="tasks-note" aria-live="polite"></p>
+      <button id="reschedule" hidden></button>
+      <ul id="task-list"></ul>
+    </section>
+
+    <section aria-labelledby="history-title">
+      <header>
+        <h2 id="history-title">History (minutes)</h2>
+        <label><input type="radio" name="range" value="7" checked> 7 days</label>
+        <label><input type="radio" name="range" value="30"> 30 days</label>
+        <label>Daily goal <input id="goal" type="number" min="1" max="1440" step="30"> min</label>
+      </header>
+      <p id="readout" aria-live="polite"></p>
+      <div class="plot">
+        <div id="goal-line"><span id="goal-label"></span></div>
+        <div id="bars"></div>
+      </div>
+      <div id="axis" aria-hidden="true"></div>
+      <details>
+        <summary>Show as table</summary>
+        <table><thead><tr><th>Day</th><th>Minutes</th></tr></thead><tbody id="rows"></tbody></table>
+      </details>
+    </section>
+    <details id="settings">
+      <summary>Settings</summary>
+      <form id="video-form">
+        <label for="video-links">YouTube links, one per line</label>
+        <textarea id="video-links" rows="4"></textarea>
+        <button>Add videos</button>
+        <p id="video-form-note" aria-live="polite"></p>
+      </form>
+      <label><input id="video-double" type="checkbox"> Play videos at 2× speed</label>
+      <ul id="video-list"></ul>
+      <form id="token-form">
+        <label for="token">Todoist API token</label>
+        <input id="token" type="password" autocomplete="off">
+        <button>Save</button>
+        <button type="button" id="disconnect" hidden>Disconnect</button>
+      </form>
+    </details>
+    <footer>
+      <button id="export">Export backup</button>
+      <label class="button">Import backup<input id="import" type="file" accept=".json,application/json"></label>
+    </footer>
+  </main>
+  <dialog id="video" aria-label="Video">
+    <div id="video-box"></div>
+    <p id="video-note" aria-live="polite"></p>
+    <div class="controls">
+      <button id="video-go" class="primary" hidden>Start my day</button>
+      <button id="video-play" class="primary" hidden>Play</button>
+      <button id="video-speed" hidden></button>
+      <button id="video-skip">Skip</button>
+      <button id="video-remove" hidden></button>
+    </div>
+  </dialog>
+  <script type="module" src="app.js"></script>
+  <script type="module" src="todoist.js"></script>
+</body>
+</html>
