@@ -1,4 +1,4 @@
-import { dayKey, sortByOrder, isDaily, isOverdue, todayDue, pokemonFor, dailyDue, onceDue } from './logic.js';
+import { dayKey, sortByOrder, isDaily, isOverdue, todayDue, pokemonFor, dailyDue, onceDue, tomorrowDue } from './logic.js';
 
 // Today's and overdue Todoist tasks. The token has its own key, so backups never include it.
 const API = 'https://api.todoist.com/api/v1';
@@ -117,6 +117,33 @@ const button = (text, label) => {
   return b;
 };
 
+// Every page of a Todoist list.
+async function all(path) {
+  const results = [];
+  let cursor = '';
+  do {
+    const page = await call(`${path}${cursor}`);
+    results.push(...page.results);
+    cursor = page.next_cursor ? `${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(page.next_cursor)}` : '';
+  } while (cursor);
+  return results;
+}
+
+// Dark enough for white text. Each project keeps the colour it was first given.
+const COLORS = ['#b8432f', '#2f6db5', '#2e7d4f', '#8a4fb0', '#a86400', '#0f7c86', '#b03a78', '#5a62c0', '#6b7a1f', '#8a5a3c'];
+let projects = new Map();
+function projectTag(id) {
+  const project = projects.get(id);
+  if (!project) return document.createElement('span');
+  const inbox = project.inbox_project || project.is_inbox_project;
+  const tag = Object.assign(document.createElement('span'), { className: 'project', textContent: inbox ? 'Geral' : project.name });
+  if (inbox) return tag;
+  const colors = local().colors ?? {};
+  if (!(id in colors)) store({ colors: { ...colors, [id]: Object.keys(colors).length % COLORS.length } });
+  tag.style.background = COLORS[local().colors[id]];
+  return tag;
+}
+
 function item(task) {
   const li = document.createElement('li');
   const label = document.createElement('label');
@@ -180,6 +207,20 @@ function item(task) {
     saveOrder();
   };
 
+  const postpone = button('→ Tomorrow', `Move "${text}" to tomorrow`);
+  postpone.onclick = async () => {
+    postpone.disabled = true;
+    try {
+      await setDue([task], tomorrowDue);
+      li.remove();
+      showOverdue();
+      note(`"${text}" moved to tomorrow.`);
+    } catch (error) {
+      postpone.disabled = false;
+      note(explain(error));
+    }
+  };
+
   li.dataset.id = task.id;
   li.draggable = true;
   li.ondragstart = (e) => {
@@ -197,7 +238,7 @@ function item(task) {
     src: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/emerald/${monId}.png`,
   });
   mon.onerror = () => (mon.style.visibility = 'hidden');
-  li.append(handle, mon, label, late, count, worked);
+  li.append(handle, mon, label, projectTag(task.project_id), late, count, worked, postpone);
   // One-off tasks stand out with a gym badge; anything that repeats doesn't.
   if (!task.due?.is_recurring) {
     li.classList.add('special');
@@ -236,14 +277,12 @@ async function refresh() {
   $('disconnect').hidden = !connected;
   if (!connected) return $('task-list').replaceChildren();
   try {
-    const tasks = [];
-    let cursor = '';
-    do {
-      const page = await call(`/tasks/filter?query=${encodeURIComponent('today | overdue')}&limit=200${cursor}`);
-      tasks.push(...page.results);
-      cursor = page.next_cursor ? `&cursor=${encodeURIComponent(page.next_cursor)}` : '';
-    } while (cursor);
+    const [tasks, list] = await Promise.all([
+      all(`/tasks/filter?query=${encodeURIComponent('today | overdue')}&limit=200`),
+      all('/projects?limit=200').catch(() => []), // without projects the tasks still show
+    ]);
     if (run !== latest) return; // a newer refresh or a disconnect won
+    projects = new Map(list.map((project) => [project.id, project]));
     // Oldest due first, then highest priority (4 is urgent in the API).
     tasks.sort((a, b) => (a.due?.date || '').localeCompare(b.due?.date || '') || b.priority - a.priority);
     shown = tasks;

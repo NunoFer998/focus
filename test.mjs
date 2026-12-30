@@ -119,4 +119,13 @@ assert.deepEqual([misclick.gaps, misclick.idleSince], [second.gaps, noon + 82 * 
 assert.equal(L.startWork(ended, noon + 24 * 60 * MIN, MIN).gaps, null); // overnight isn't a gap
 assert.deepEqual([L.duration(45000), L.duration(7 * MIN), L.duration(65 * MIN)], ['45 s', '7 min', '1 h 05 min']);
 
+// start of the day and postponing
+assert.deepEqual(first.starts, { '2026-12-29': 12 * 60 });
+assert.deepEqual(third.starts, first.starts); // later blocks don't move it
+assert.deepEqual(L.stop(first, noon + 1000, MIN).starts, {}); // a misclick doesn't set it
+assert.deepEqual(L.startWork({ log: { '2026-12-29': 30 }, timer: L.idle() }, noon, MIN).starts, {});
+assert.equal(L.clockTime(9 * 60 + 5), '09:05');
+assert.deepEqual(L.tomorrowDue({ date: '2026-12-31', timezone: null, lang: 'en', string: 'every day', is_recurring: true }, new Date(2026, 11, 31, 23).getTime()),
+  { date: '2027-01-01', timezone: null, lang: 'en', string: 'every day', is_recurring: true });
+
 console.log('ok');

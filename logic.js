@@ -30,8 +30,13 @@ export const startWork = (state, now, min) => {
   const day = dayKey(now);
   const gaps = state.gaps?.day === day ? state.gaps : null;
   const waited = state.idleSince && dayKey(state.idleSince) === day ? now - state.idleSince : null;
+  // The day's start time: its first block. A day already worked has no known start.
+  const starts = state.starts ?? {};
+  const first = !(day in starts) && !state.log[day];
   return {
     ...state,
+    starts: first ? { ...starts, [day]: minuteOfDay(now) } : starts,
+    startsBefore: starts,
     timer: start('work', now, min, state.night),
     gaps: waited == null ? gaps : { day, last: waited, prev: gaps?.last ?? null },
     gapsBefore: gaps,
@@ -43,7 +48,7 @@ export const stop = (state, now, min) => {
   const t = state.timer;
   const worked = t.dur - remaining(t, now);
   // A block stopped within a minute was a misclick: it doesn't count as a session.
-  if (t.phase === 'work' && worked < min) return { ...state, timer: idle(), gaps: state.gapsBefore };
+  if (t.phase === 'work' && worked < min) return { ...state, timer: idle(), gaps: state.gapsBefore, starts: state.startsBefore ?? state.starts };
   const log = t.phase === 'work' ? credit(state.log, t.day, worked, min) : state.log;
   // Only the end of a break starts the wait. Stopping work and restarting isn't one.
   return { ...state, log, timer: idle(), idleSince: t.phase === 'break' ? now : null };
@@ -160,6 +165,16 @@ export const duration = (ms) => {
   if (secs < 60) return `${secs} s`;
   const mins = Math.round(secs / 60);
   return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')} min`;
+};
+
+export const minuteOfDay = (ms) => new Date(ms).getHours() * 60 + new Date(ms).getMinutes();
+export const clockTime = (minute) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+
+// The same due, moved to tomorrow (a repeat is kept).
+export const tomorrowDue = (due, now) => {
+  const date = new Date(now);
+  date.setDate(date.getDate() + 1);
+  return todayDue(due, date.getTime());
 };
 
 export const validLog = (log) =>

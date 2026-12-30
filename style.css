@@ -16,7 +16,7 @@ body {
 #scene { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; z-index: -1; }
 /* Sprites face left, so mirror the runner to face the way it goes. */
 #buddy { position: fixed; z-index: -1; transform: scaleX(-1); image-rendering: pixelated; }
-main { width: min(40rem, 92vw); padding: 1.5rem 0 11rem; }
+main { width: min(46rem, 92vw); padding: 1.5rem 0 11rem; }
 
 /* The game's text box: white, blue frame, light inner edge. */
 .window {
@@ -43,14 +43,14 @@ h2 { font-size: 1.25rem; margin: 0; width: 100%; }
 #goal { width: 4.5rem; }
 #readout { min-height: 1.5em; }
 .plot { position: relative; height: 11rem; border-bottom: 3px solid var(--frame); }
-#bars, #axis { display: flex; gap: 2px; }
-#bars { height: 100%; }
+#bars, #axis, #dots, #dots-axis { display: flex; gap: 2px; }
+#bars, #dots { height: 100%; }
 .col { flex: 1; display: flex; align-items: flex-end; justify-content: center; }
 .col i { width: 100%; max-width: 24px; background: var(--bar); border-radius: 3px 3px 0 0; }
 .col:hover, .col:focus-visible { background: #50689020; }
 #goal-line { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--muted); pointer-events: none; }
 #goal-line span { position: absolute; right: 0; bottom: 0; font-size: .8rem; color: var(--muted); }
-#axis span { flex: 1; min-width: 0; display: flex; justify-content: center; white-space: nowrap; font-size: .8rem; color: var(--muted); }
+#axis span, #dots-axis span { flex: 1; min-width: 0; display: flex; justify-content: center; white-space: nowrap; font-size: .8rem; color: var(--muted); }
 details summary { cursor: pointer; }
 section details { margin-top: .75rem; font-size: .95rem; }
 table { margin: .5rem auto; border-collapse: collapse; }
@@ -105,11 +105,24 @@ footer button, footer .button { font-size: .9rem; padding: .3rem .8rem; }
 }
 @media (prefers-reduced-motion: reduce) { #cheer { animation: none; } }
 
-#gap-change { white-space: nowrap; }
-#gap-change.better { color: #1f7a3d; }
-#gap-change.worse { color: #c03820; }
-body[data-night="yes"] #gap-change.better { color: #60d098; }
-body[data-night="yes"] #gap-change.worse { color: #ff8870; }
+.change { white-space: nowrap; }
+.change.better { color: #1f7a3d; }
+.change.worse { color: #c03820; }
+body[data-night="yes"] .change.better { color: #60d098; }
+body[data-night="yes"] .change.worse { color: #ff8870; }
 
 /* Pixelify draws 5 and 7 ambiguously, so lines with numbers use the clock font. */
-#gap, p:has(> #today), #readout { font-family: VT323, ui-monospace, monospace; font-size: 1.35rem; }
+#gap, #start-line, p:has(> #today), #readout, .starts > span { font-family: VT323, ui-monospace, monospace; font-size: 1.35rem; }
+
+h3 { font-size: 1.05rem; margin: 1.25rem 0 .25rem; }
+.plot.starts { height: 8rem; margin-left: 3.5rem; }
+#axis + h3 + .plot + #dots-axis { margin-left: 3.5rem; }
+.starts > span { position: absolute; right: calc(100% + .4rem); font-size: 1rem; color: var(--muted); white-space: nowrap; }
+#starts-high { top: -.5rem; }
+#starts-low { bottom: -.5rem; }
+#dots .col { position: relative; }
+#dots b { position: absolute; left: 50%; width: 10px; height: 10px; border-radius: 50%; background: var(--bar); translate: -50% 50%; }
+/* A long task name keeps its width; the buttons drop to the next line instead. */
+#task-list li { flex-wrap: wrap; justify-content: flex-end; }
+#task-list label { flex: 1 1 14rem; }
+#task-list .project { background: #6c6c7c; color: #fff; border-radius: 6px; padding: .05rem .5rem; font-size: .85rem; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -211,8 +211,8 @@ function frame() {
   const horizon = top - 44;
   sky(c, w, horizon);
   // In a narrow window the sun moves to the corner, clear of the boxes.
-  const sunX = innerWidth > 1060 ? w * 0.84 : w - 22;
-  const sunY = c === DUSK ? horizon - 40 : innerWidth > 1060 ? h * 0.14 : 22;
+  const sunX = innerWidth > 1200 ? w * 0.84 : w - 22;
+  const sunY = c === DUSK ? horizon - 40 : innerWidth > 1200 ? h * 0.14 : 22;
   sun(c, sunX, sunY, night || c === DUSK, night);
   Object.assign(sunButton.style, { left: `${(sunX - 18) * scale}px`, top: `${(sunY - 18) * scale}px`, width: `${36 * scale}px`, height: `${36 * scale}px` });
   clouds(c, h);

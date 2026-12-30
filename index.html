@@ -25,7 +25,8 @@
       <button id="stop" hidden>Stop</button>
     </div>
     <p>Worked today: <strong id="today">0</strong> min · Streak: <strong id="streak">0</strong> days</p>
-    <p id="gap" hidden><span id="gap-time"></span> <strong id="gap-change"></strong></p>
+    <p id="start-line" hidden><span id="start-time"></span> <strong id="start-change" class="change"></strong></p>
+    <p id="gap" hidden><span id="gap-time"></span> <strong id="gap-change" class="change"></strong></p>
     </div>
 
     <section id="tasks" class="window" aria-labelledby="tasks-title" hidden>
@@ -48,9 +49,15 @@
         <div id="bars"></div>
       </div>
       <div id="axis" aria-hidden="true"></div>
+      <h3>Start of the day</h3>
+      <div class="plot starts">
+        <span id="starts-high"></span><span id="starts-low"></span>
+        <div id="dots"></div>
+      </div>
+      <div id="dots-axis" aria-hidden="true"></div>
       <details>
         <summary>Show as table</summary>
-        <table><thead><tr><th>Day</th><th>Minutes</th></tr></thead><tbody id="rows"></tbody></table>
+        <table><thead><tr><th>Day</th><th>Minutes</th><th>Started</th></tr></thead><tbody id="rows"></tbody></table>
       </details>
     </section>
     <details id="settings" class="window">

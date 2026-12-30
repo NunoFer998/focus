@@ -45,32 +45,49 @@ const fmt = (date, opts) => date.toLocaleDateString('en-GB', opts);
 let drawn;
 
 // Rebuilt only when something changed, so hovering and the open table survive each tick.
-function renderHistory({ log, goal }) {
+function renderHistory({ log, goal, starts = {} }) {
   const now = Date.now();
   const n = Number(document.querySelector('[name=range]:checked').value);
-  const signature = JSON.stringify([log, goal, n, L.dayKey(now)]);
+  const signature = JSON.stringify([log, goal, starts, n, L.dayKey(now)]);
   if (signature === drawn) return;
   drawn = signature;
 
   const days = L.lastDays(log, now, n);
   const top = Math.max(goal, ...days.map((d) => d.min)) * 1.15;
-  const describe = (d) => `${fmt(d.date, { weekday: 'short', day: 'numeric', month: 'short' })}: ${Math.floor(d.min)} min`;
+  const describe = (d) => `${fmt(d.date, { weekday: 'short', day: 'numeric', month: 'short' })}: ${Math.floor(d.min)} min` +
+    (d.key in starts ? `, started ${L.clockTime(starts[d.key])}` : '');
 
   $('streak').textContent = L.streak(log, goal, now);
   if (document.activeElement !== $('goal')) $('goal').value = goal;
   $('readout').textContent = describe(days.at(-1));
   $('goal-line').style.bottom = `${(goal / top) * 100}%`;
   $('goal-label').textContent = `goal ${goal}`;
-  $('bars').replaceChildren(...days.map((d) => {
+  const column = (d, mark) => {
     const col = document.createElement('div');
     col.className = 'col';
     col.tabIndex = 0;
     col.setAttribute('aria-label', describe(d));
     col.onpointerenter = col.onfocus = () => ($('readout').textContent = describe(d));
+    if (mark) col.append(mark);
+    return col;
+  };
+  $('bars').replaceChildren(...days.map((d) => {
     const bar = document.createElement('i');
     bar.style.height = `${(d.min / top) * 100}%`;
-    col.append(bar);
-    return col;
+    return column(d, bar);
+  }));
+
+  // Start times: a dot per day on a clock scale, rounded out to whole hours.
+  const times = days.filter((d) => d.key in starts).map((d) => starts[d.key]);
+  const low = times.length ? Math.floor((Math.min(...times) - 30) / 60) * 60 : 0;
+  const high = times.length ? Math.ceil((Math.max(...times) + 30) / 60) * 60 : 0;
+  $('starts-high').textContent = times.length ? L.clockTime(high) : 'No start times yet';
+  $('starts-low').textContent = times.length ? L.clockTime(Math.max(0, low)) : '';
+  $('dots').replaceChildren(...days.map((d) => {
+    if (!(d.key in starts)) return column(d);
+    const dot = document.createElement('b');
+    dot.style.bottom = `${((starts[d.key] - Math.max(0, low)) / (high - Math.max(0, low))) * 100}%`;
+    return column(d, dot);
   }));
   $('axis').replaceChildren(...days.map((d, i) => {
     const tick = document.createElement('span');
@@ -78,9 +95,10 @@ function renderHistory({ log, goal }) {
     else if ((n - 1 - i) % 7 === 0) tick.textContent = fmt(d.date, { day: 'numeric', month: 'short' });
     return tick;
   }));
+  $('dots-axis').replaceChildren(...[...$('axis').children].map((tick) => tick.cloneNode(true)));
   $('rows').replaceChildren(...[...days].reverse().map((d) => {
     const row = document.createElement('tr');
-    row.append(...[fmt(d.date, { weekday: 'short', day: 'numeric', month: 'short' }), Math.floor(d.min)]
+    row.append(...[fmt(d.date, { weekday: 'short', day: 'numeric', month: 'short' }), Math.floor(d.min), d.key in starts ? L.clockTime(starts[d.key]) : '–']
       .map((text) => Object.assign(document.createElement('td'), { textContent: text })));
     return row;
   }));
@@ -94,9 +112,22 @@ function renderGap(gaps, running) {
   const { last, prev } = gaps;
   $('gap-time').textContent = `${running ? 'Gap before this session' : 'Last gap between sessions'}: ${L.duration(last)}`;
   const change = prev == null ? 0 : Math.round((prev - last) / 1000) * 1000;
-  $('gap-change').className = change > 0 ? 'better' : change < 0 ? 'worse' : '';
+  $('gap-change').className = `change ${change > 0 ? 'better' : change < 0 ? 'worse' : ''}`;
   $('gap-change').textContent = prev == null ? '' : !change ? 'same as before'
     : `${change > 0 ? '▲' : '▼'} ${L.duration(Math.abs(change))} ${change > 0 ? 'shorter' : 'longer'}`;
+}
+
+// When today began, against the last day that has a start time.
+function renderStart(starts = {}) {
+  const today = L.dayKey(Date.now());
+  $('start-line').hidden = !(today in starts);
+  if (!(today in starts)) return;
+  const last = Object.keys(starts).filter((day) => day < today).sort().at(-1);
+  const change = last ? starts[last] - starts[today] : 0;
+  $('start-time').textContent = `Day started at ${L.clockTime(starts[today])}`;
+  $('start-change').className = `change ${change > 0 ? 'better' : change < 0 ? 'worse' : ''}`;
+  $('start-change').textContent = !last ? '' : !change ? 'same time as last time'
+    : `${change > 0 ? '▲' : '▼'} ${L.duration(Math.abs(change) * 60000)} ${change > 0 ? 'earlier' : 'later'}`;
 }
 
 // --- rendering ---
@@ -127,6 +158,7 @@ function render(s) {
   $('today').textContent = Math.floor(s.log[L.dayKey(Date.now())] || 0);
   renderHistory(s);
   renderGap(s.gaps, running);
+  renderStart(s.starts);
 }
 
 const advance = (s) => L.advance(s, Date.now(), MIN, V.getVideos().length > 0);
@@ -189,7 +221,7 @@ document.querySelectorAll('[name=range]').forEach((r) => (r.onchange = tick));
 
 $('export').onclick = () => {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ log: load().log, goal: load().goal, videos: V.getVideos() })], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ log: load().log, goal: load().goal, starts: load().starts, videos: V.getVideos() })], { type: 'application/json' }));
   a.download = `focus-backup-${L.dayKey(Date.now())}.json`;
   a.click();
   URL.revokeObjectURL(a.href);
@@ -199,12 +231,13 @@ $('import').onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  let log, goal, videos;
-  try { ({ log, goal, videos } = JSON.parse(await file.text())); } catch {}
+  let log, goal, videos, starts;
+  try { ({ log, goal, videos, starts } = JSON.parse(await file.text())); } catch {}
   if (!L.validLog(log)) return alert('That file is not a Focus backup.');
   if (!confirm('Replace your current history and videos with this backup?')) return;
   if (Array.isArray(videos)) V.setVideos(videos.filter((id) => /^[\w-]{11}$/.test(id)));
-  act((s) => ({ ...s, log, goal: goal >= 1 && goal <= 1440 ? goal : s.goal }));
+  const okStarts = L.validLog(starts) && Object.values(starts).every((m) => m < 1440);
+  act((s) => ({ ...s, log, starts: okStarts ? starts : {}, goal: goal >= 1 && goal <= 1440 ? goal : s.goal }));
 };
 
 // After a reload the browser blocks sound until the first click.
