@@ -95,6 +95,9 @@ async function load(id) {
   };
   try { await api(); } catch { return mode === opened && fail("Couldn't reach YouTube."); }
   if (mode !== opened) return;
+  later(() => {
+    if (!playing && !$('video-note').textContent) $('video-note').textContent = "The video hasn't started. Try Play, or Skip.";
+  }, 15000);
   player = new YT.Player('player', {
     videoId: id,
     playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, playsinline: 1 },
@@ -110,6 +113,7 @@ async function load(id) {
         if (e.data === YT.PlayerState.ENDED) return finish();
         if (e.data !== YT.PlayerState.PLAYING) return;
         $('video-play').hidden = true;
+        $('video-note').textContent = '';
         $('video-speed').hidden = false;
         if (!playing) hooks?.onPlaying?.(allowance());
         playing = true;
@@ -139,10 +143,13 @@ export function playAfterWork(newHooks, delay) {
   later(begin, delay);
 }
 
-export function welcome() {
+// `test` shows the screen on demand and doesn't use up today's.
+let testing = false;
+export function welcome(test = false) {
   const today = dayKey(Date.now());
   const { list, welcomed } = data();
-  if (mode || !list.length || welcomed === today) return;
+  if (mode || !list.length || (!test && welcomed === today)) return;
+  testing = test;
   // The video also has a time limit here.
   open('welcome', {
     onPlaying: (ms) => {
@@ -153,14 +160,14 @@ export function welcome() {
   $('video-go').hidden = false;
   $('video-go').onclick = () => {
     $('video-go').hidden = true;
-    store({ welcomed: today });
+    if (!testing) store({ welcomed: today });
     load(next());
   };
 }
 
 $('video-play').onclick = () => player?.playVideo();
 $('video-skip').onclick = () => {
-  if (mode === 'welcome') store({ welcomed: dayKey(Date.now()) });
+  if (mode === 'welcome' && !testing) store({ welcomed: dayKey(Date.now()) });
   finish();
 };
 $('video').oncancel = (e) => {
@@ -185,6 +192,10 @@ function renderList() {
   }));
 }
 
+$('test-welcome').onclick = () => {
+  if (!getVideos().length) $('video-form-note').textContent = 'Add a video first.';
+  welcome(true);
+};
 $('video-speed').onclick = () => setDouble(!data().double);
 $('video-double').onchange = (e) => setDouble(e.target.checked);
 showSpeed();
