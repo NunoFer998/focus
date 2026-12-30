@@ -37,7 +37,7 @@ function schedule() {
   const end = L.remaining(t, Date.now()) / 1000;
   beeps(end);
   // With videos, the break's start isn't known yet; its alarm is set when it starts.
-  if (t.phase === 'work' && !V.getVideos().length) beeps(end + (L.BREAK * MIN) / 1000);
+  if (t.phase === 'work' && !V.getVideos().length) beeps(end + (L.lengths(t.night).break * MIN) / 1000);
 }
 
 // --- history ---
@@ -86,11 +86,24 @@ function renderHistory({ log, goal }) {
   }));
 }
 
+// The wait between sessions: a shorter one than last time is progress.
+function renderGap(gaps, running) {
+  const show = gaps?.day === L.dayKey(Date.now());
+  $('gap').hidden = !show;
+  if (!show) return;
+  const { last, prev } = gaps;
+  $('gap-time').textContent = `${running ? 'Gap before this session' : 'Last gap between sessions'}: ${L.duration(last)}`;
+  const change = prev == null ? 0 : Math.round((prev - last) / 1000) * 1000;
+  $('gap-change').className = change > 0 ? 'better' : change < 0 ? 'worse' : '';
+  $('gap-change').textContent = prev == null ? '' : !change ? 'same as before'
+    : `${change > 0 ? '▲' : '▼'} ${L.duration(Math.abs(change))} ${change > 0 ? 'shorter' : 'longer'}`;
+}
+
 // --- rendering ---
 function render(s) {
   const t = s.timer;
   const running = t.phase !== 'idle';
-  const ms = running ? L.remaining(t, Date.now()) : L.WORK * MIN;
+  const ms = running ? L.remaining(t, Date.now()) : L.lengths(s.night).work * MIN;
   const secs = Math.ceil((ms / MIN) * 60);
   const clock = `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
   const label = { idle: 'Ready', work: 'Work', video: 'Video', break: 'Break' }[t.phase] + (t.left != null ? ' (paused)' : '');
@@ -101,6 +114,9 @@ function render(s) {
   document.body.dataset.paused = t.left != null ? 'yes' : '';
   document.title = running ? `${clock} ${label}` : 'Focus';
   $('start').hidden = running;
+  const night = running ? t.night : s.night;
+  document.body.dataset.night = night ? 'yes' : '';
+  $('night').hidden = running;
   // No fiddling with settings during a block, a pause or a break.
   $('settings').hidden = running;
   if (running) $('settings').open = false;
@@ -110,6 +126,7 @@ function render(s) {
   $('stop').textContent = t.phase === 'break' ? 'Skip break' : 'Stop';
   $('today').textContent = Math.floor(s.log[L.dayKey(Date.now())] || 0);
   renderHistory(s);
+  renderGap(s.gaps, running);
 }
 
 const advance = (s) => L.advance(s, Date.now(), MIN, V.getVideos().length > 0);
@@ -153,8 +170,9 @@ function act(change) {
 $('start').onclick = () => {
   if (Notification.permission === 'default') Notification.requestPermission();
   navigator.storage?.persist();
-  act((s) => ({ ...s, timer: L.start('work', Date.now(), MIN) }));
+  act((s) => L.startWork(L.advance(s, Date.now(), MIN), Date.now(), MIN));
 };
+$('night').onclick = () => act((s) => ({ ...s, night: !s.night }));
 $('pause').onclick = () => act((s) => ({
   ...s,
   timer: s.timer.left != null ? L.resume(s.timer, Date.now()) : L.pause(s.timer, Date.now()),

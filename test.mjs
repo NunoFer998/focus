@@ -88,4 +88,35 @@ assert.ok(L.isDaily(L.dailyDue(once, noon)));
 assert.deepEqual(L.onceDue({ date: '2026-12-29', timezone: null, lang: 'en', string: 'every day', is_recurring: true }, noon),
   { date: '2026-12-29', timezone: null, lang: 'en', string: '2026-12-29', is_recurring: false });
 
+// night mode: 20 + 20, carried from the work block to its break
+const night = { log: {}, timer: L.start('work', t0, MIN, true) };
+assert.equal(night.timer.endsAt, t0 + 20 * MIN);
+const rest = L.advance(night, t0 + 20 * MIN, MIN);
+assert.equal(rest.timer.endsAt, t0 + 40 * MIN);
+assert.deepEqual(rest.log, { '2026-01-01': 20 });
+const watched = L.advance(night, t0 + 20 * MIN, MIN, true);
+assert.equal(L.endVideo(watched, t0 + 22 * MIN, MIN).timer.endsAt, t0 + 42 * MIN);
+
+// gaps between sessions
+const s0 = { log: {}, timer: L.idle() };
+const first = L.startWork(s0, noon, MIN);
+assert.equal(first.gaps, null); // nothing before the first session of the day
+const ended = L.advance(first, noon + 40 * MIN, MIN);
+assert.equal(ended.idleSince, noon + 40 * MIN);
+const second = L.startWork(ended, noon + 50 * MIN, MIN);
+assert.deepEqual([second.gaps.last, second.gaps.prev], [10 * MIN, null]);
+// skipping the break ends it; stopping work and restarting records no new gap
+const onBreak = L.advance(second, noon + 80 * MIN, MIN);
+assert.equal(onBreak.timer.phase, 'break');
+const skipped = L.stop(onBreak, noon + 82 * MIN, MIN);
+assert.equal(skipped.idleSince, noon + 82 * MIN);
+const restarted = L.startWork(L.stop(second, noon + 70 * MIN, MIN), noon + 75 * MIN, MIN);
+assert.deepEqual([restarted.gaps, restarted.idleSince], [second.gaps, null]);
+const third = L.startWork(skipped, noon + 87 * MIN, MIN);
+assert.deepEqual([third.gaps.last, third.gaps.prev], [5 * MIN, 10 * MIN]);
+const misclick = L.stop(third, noon + 87 * MIN + 1000, MIN);
+assert.deepEqual([misclick.gaps, misclick.idleSince], [second.gaps, noon + 82 * MIN]);
+assert.equal(L.startWork(ended, noon + 24 * 60 * MIN, MIN).gaps, null); // overnight isn't a gap
+assert.deepEqual([L.duration(45000), L.duration(7 * MIN), L.duration(65 * MIN)], ['45 s', '7 min', '1 h 05 min']);
+
 console.log('ok');

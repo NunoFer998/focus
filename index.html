@@ -13,6 +13,8 @@
 <body data-phase="idle">
   <canvas id="scene" aria-hidden="true"></canvas>
   <img id="buddy" alt="" hidden>
+  <button id="night" type="button" aria-label="Switch night mode"></button>
+  <img id="cheer" alt="" hidden>
   <main>
     <div class="window">
     <p id="phase" aria-live="polite">Ready</p>
@@ -23,6 +25,7 @@
       <button id="stop" hidden>Stop</button>
     </div>
     <p>Worked today: <strong id="today">0</strong> min · Streak: <strong id="streak">0</strong> days</p>
+    <p id="gap" hidden><span id="gap-time"></span> <strong id="gap-change"></strong></p>
     </div>
 
     <section id="tasks" class="window" aria-labelledby="tasks-title" hidden>

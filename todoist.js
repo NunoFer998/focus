@@ -73,6 +73,24 @@ function ask(task, text) {
   return new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
 }
 
+// The task's Pokémon jumps in with its animation.
+let cheerTimer;
+const cheerSprite = (id) => {
+  const sprites = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white';
+  return matchMedia('(prefers-reduced-motion: reduce)').matches ? `${sprites}/${id}.png` : `${sprites}/animated/${id}.gif`;
+};
+function cheer(id) {
+  const img = $('cheer');
+  clearTimeout(cheerTimer);
+  img.hidden = true; // hiding and showing restarts the jump
+  img.onload = () => {
+    img.hidden = false;
+    cheerTimer = setTimeout(() => (img.hidden = true), 2600);
+  };
+  img.src = '';
+  img.src = cheerSprite(id);
+}
+
 function local() {
   const saved = { order: [], worked: {}, ...JSON.parse(localStorage.getItem(LOCAL) || '{}') };
   const today = dayKey(Date.now());
@@ -155,6 +173,7 @@ function item(task) {
       }
     }
     const counts = local().worked;
+    cheer(monId);
     store({ worked: { ...counts, [task.id]: (counts[task.id] || 0) + 1 } });
     showCount();
     $('task-list').append(li);
@@ -171,9 +190,11 @@ function item(task) {
     dragged = null;
     saveOrder();
   };
+  const monId = pokemonFor(task.id, dayKey(Date.now()));
+  new Image().src = cheerSprite(monId); // loaded ahead, so the pop-up is instant
   const mon = Object.assign(document.createElement('img'), {
     className: 'mon', alt: '', draggable: false,
-    src: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/emerald/${pokemonFor(task.id, dayKey(Date.now()))}.png`,
+    src: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/emerald/${monId}.png`,
   });
   mon.onerror = () => (mon.style.visibility = 'hidden');
   li.append(handle, mon, label, late, count, worked);
@@ -195,6 +216,7 @@ function item(task) {
       if (choice === 'forever') await setDue([task], onceDue);
       if (choice === 'tomorrow') await setDue([task], dailyDue);
       await close(task);
+      cheer(monId);
       li.remove();
       showOverdue();
       note($('task-list').children.length ? '' : 'All done for today.');

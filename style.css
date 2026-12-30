@@ -1,9 +1,14 @@
 :root {
   color-scheme: light;
   --ink: #383848; --paper: #f8f8f0; --frame: #506890; --edge: #a8c0d8; --muted: #686878;
-  --accent: #c03820;
+  --accent: #c03820; --button: #fff; --special: #fff0b8; --bar: #3868b8;
 }
 body[data-phase="break"], body[data-phase="video"] { --accent: #287048; }
+body[data-night="yes"] {
+  color-scheme: dark; --ink: #e8e8f8; --paper: #1c2440; --frame: #7888c0; --edge: #38446c; --muted: #a8b0d0;
+  --accent: #f0785c; --button: #2c3658; --special: #4a4020; --bar: #6c9cf0; color: var(--ink);
+}
+body[data-night="yes"][data-phase="break"], body[data-night="yes"][data-phase="video"] { --accent: #60d098; }
 body {
   margin: 0; min-height: 100vh; display: grid; place-items: start center; background: #78b8f0;
   color: var(--ink); font: 500 1.05rem/1.45 "Pixelify Sans", ui-monospace, monospace; text-align: center;
@@ -23,14 +28,14 @@ main { width: min(40rem, 92vw); padding: 1.5rem 0 11rem; }
 .controls { display: flex; flex-wrap: wrap; gap: .75rem; justify-content: center; }
 
 button, .button {
-  font: inherit; color: var(--ink); background: #fff; border: 3px solid var(--frame); border-radius: 8px;
+  font: inherit; color: var(--ink); background: var(--button); border: 3px solid var(--frame); border-radius: 8px;
   padding: .45rem 1.4rem; cursor: pointer; box-shadow: 0 3px 0 var(--frame);
 }
 button:active, .button:active { transform: translateY(3px); box-shadow: none; }
-button.primary { background: var(--accent); border-color: var(--ink); box-shadow: 0 3px 0 var(--ink); color: #fff; font-weight: 700; }
+button.primary { background: var(--accent); border-color: var(--frame); box-shadow: 0 3px 0 var(--frame); color: #fff; font-weight: 700; }
 :focus-visible, .button:focus-within { outline: 3px solid #e8a000; outline-offset: 2px; }
 [hidden] { display: none; }
-input, textarea { font: inherit; color: var(--ink); background: #fff; border: 2px solid var(--frame); border-radius: 6px; }
+input, textarea { font: inherit; color: var(--ink); background: var(--button); border: 2px solid var(--frame); border-radius: 6px; }
 
 section header { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; align-items: center; font-size: .95rem; }
 h2 { font-size: 1.25rem; margin: 0; width: 100%; }
@@ -41,7 +46,7 @@ h2 { font-size: 1.25rem; margin: 0; width: 100%; }
 #bars, #axis { display: flex; gap: 2px; }
 #bars { height: 100%; }
 .col { flex: 1; display: flex; align-items: flex-end; justify-content: center; }
-.col i { width: 100%; max-width: 24px; background: #3868b8; border-radius: 3px 3px 0 0; }
+.col i { width: 100%; max-width: 24px; background: var(--bar); border-radius: 3px 3px 0 0; }
 .col:hover, .col:focus-visible { background: #50689020; }
 #goal-line { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--muted); pointer-events: none; }
 #goal-line span { position: absolute; right: 0; bottom: 0; font-size: .8rem; color: var(--muted); }
@@ -82,7 +87,29 @@ footer button, footer .button { font-size: .9rem; padding: .3rem .8rem; }
   #task-list li { flex-wrap: wrap; }
   #task-list label { flex-basis: 55%; }
 }
-#task-list li.special { background: #fff0b8; border-radius: 6px; padding: 0 .4rem; }
+#task-list li.special { background: var(--special); border-radius: 6px; padding: 0 .4rem; }
 #task-list .badge { width: 32px; height: 32px; flex: none; }
 #confirm { width: min(30rem, 90vw); margin: auto; color: var(--ink); overflow-wrap: anywhere; }
 #confirm::backdrop { background: #101018aa; }
+
+/* An invisible switch over the sun or moon. */
+#night { position: fixed; z-index: 1; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; }
+#night:active { transform: none; }
+
+#cheer { position: fixed; z-index: 2; left: 50%; bottom: 8vh; translate: -50% 0; height: 12rem; image-rendering: pixelated; pointer-events: none; animation: cheer 2.6s ease-out both; }
+@keyframes cheer {
+  0% { transform: translateY(60%) scale(.3); opacity: 0; }
+  15% { transform: translateY(-12%) scale(1.15); opacity: 1; }
+  25%, 80% { transform: none; opacity: 1; }
+  100% { transform: translateY(30%); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { #cheer { animation: none; } }
+
+#gap-change { white-space: nowrap; }
+#gap-change.better { color: #1f7a3d; }
+#gap-change.worse { color: #c03820; }
+body[data-night="yes"] #gap-change.better { color: #60d098; }
+body[data-night="yes"] #gap-change.worse { color: #ff8870; }
+
+/* Pixelify draws 5 and 7 ambiguously, so lines with numbers use the clock font. */
+#gap, p:has(> #today), #readout { font-family: VT323, ui-monospace, monospace; font-size: 1.35rem; }

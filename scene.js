@@ -4,6 +4,7 @@ import { dayKey, pokemonFor } from './logic.js';
 const canvas = document.getElementById('scene');
 const g = canvas.getContext('2d');
 const still = matchMedia('(prefers-reduced-motion: reduce)');
+const sunButton = document.getElementById('night');
 
 const MORNING = {
   sky: ['#5aa8e8', '#78bcf0', '#9cd2f8', '#c8e8f8', '#f8e8c0'], sun: '#fff4b0', halo: '#ffffff50', cloud: ['#ffffff', '#d0e4f8'],
@@ -14,6 +15,11 @@ const DUSK = {
   sky: ['#383070', '#684888', '#b05880', '#e87858', '#f8b860'], sun: '#ffd868', halo: '#ff904050', cloud: ['#f0a8a0', '#a86890'],
   peak: ['#685080', '#503c68', '#e8b0b8'], sea: ['#403870', '#705090', '#f8c080'], hill: ['#385050', '#2c4044'],
   leaf: ['#182830', '#284440', '#487058'], grass: ['#487048', '#385c3c', '#689058'], path: ['#b08868', '#8c6c58', '#d0a878'],
+};
+const NIGHT = {
+  sky: ['#080c24', '#101838', '#182450', '#243468', '#34487c'], sun: '#e8ecff', halo: '#8090d030', cloud: ['#38406c', '#282c54'],
+  peak: ['#283058', '#1c2244', '#8890c0'], sea: ['#101c48', '#1c2c60', '#90a8e8'], hill: ['#183440', '#122832'],
+  leaf: ['#0c1c24', '#163038', '#285048'], grass: ['#24483c', '#1a362e', '#386050'], path: ['#5c5470', '#453f58', '#787090'],
 };
 const SKIES = {
   idle: MORNING,
@@ -53,12 +59,13 @@ function sky(c, w, horizon) {
   });
 }
 
-function sun(c, x, y, stars) {
+function sun(c, x, y, stars, moon) {
   if (stars) for (let i = 0; i < 60; i++) rect((i + (ticks >> 3)) % 9 ? '#ffffffc0' : '#ffffff50', noise(i, canvas.width), noise(i + 99, canvas.height / 3));
   disc(c.halo, x, y, 30);
   disc(c.halo, x, y, 23);
   disc(c.sun, x, y, 17);
-  disc('#ffffff90', x - 5, y - 5, 5);
+  if (!moon) return disc('#ffffff90', x - 5, y - 5, 5);
+  for (const [dx, dy, r] of [[-6, -4, 4], [5, 3, 3], [-1, 8, 2]]) disc('#b8c0e0', x + dx, y + dy, r); // craters
 }
 
 function clouds(c, h) {
@@ -103,6 +110,7 @@ function sea(c, w, horizon) {
 }
 
 function hills(c, horizon) {
+  rect(c.hill[0], 0, horizon + 30, canvas.width, 16); // land between the sea and the grass
   repeat(120, 0.3, (x, i) => {
     const r = 42 + noise(i, 20);
     for (let y = 0; y < 30; y++) {
@@ -197,11 +205,16 @@ function frame() {
   if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
   g.imageSmoothingEnabled = false;
 
-  const c = SKIES[phase] ?? MORNING;
+  const night = !!document.body.dataset.night;
+  const c = night ? NIGHT : (SKIES[phase] ?? MORNING);
   const top = h - 92; // where the grass starts
   const horizon = top - 44;
   sky(c, w, horizon);
-  sun(c, w * 0.84, c === DUSK ? horizon - 40 : h * 0.14, c === DUSK);
+  // In a narrow window the sun moves to the corner, clear of the boxes.
+  const sunX = innerWidth > 1060 ? w * 0.84 : w - 22;
+  const sunY = c === DUSK ? horizon - 40 : innerWidth > 1060 ? h * 0.14 : 22;
+  sun(c, sunX, sunY, night || c === DUSK, night);
+  Object.assign(sunButton.style, { left: `${(sunX - 18) * scale}px`, top: `${(sunY - 18) * scale}px`, width: `${36 * scale}px`, height: `${36 * scale}px` });
   clouds(c, h);
   repeat(260, 0.04, (x, i) => { // gulls
     const y = 40 + noise(i + 40, 50);

@@ -1,6 +1,6 @@
 // Pure timer logic. `min` is the length of one "minute" in ms (1000 in test mode).
-export const WORK = 30;
-export const BREAK = 10;
+// Minutes of work and break, by mode.
+export const lengths = (night) => (night ? { work: 20, break: 20 } : { work: 30, break: 10 });
 export const VIDEO_WAIT = 10; // longest wait for an unwatched video
 
 export const dayKey = (ms) => {
@@ -11,9 +11,10 @@ export const dayKey = (ms) => {
 
 export const idle = () => ({ phase: 'idle' });
 
-export const start = (phase, now, min) => {
-  const dur = { work: WORK, video: VIDEO_WAIT, break: BREAK }[phase] * min;
-  return { phase, dur, endsAt: now + dur, left: null, day: dayKey(now) };
+// The timer remembers its mode, so the break matches the block that started it.
+export const start = (phase, now, min, night = false) => {
+  const dur = { ...lengths(night), video: VIDEO_WAIT }[phase] * min;
+  return { phase, dur, endsAt: now + dur, left: null, day: dayKey(now), night };
 };
 
 export const remaining = (t, now) => Math.max(0, Math.min(t.dur, t.left ?? t.endsAt - now));
@@ -23,16 +24,34 @@ export const resume = (t, now) => ({ ...t, endsAt: now + t.left, left: null });
 const credit = (log, day, ms, min) =>
   ms < min ? log : { ...log, [day]: (log[day] || 0) + ms / min };
 
+// Start a work block and note the time since the last session ended (same day only).
+// `gaps.last` is that wait, `gaps.prev` the one before it, to compare.
+export const startWork = (state, now, min) => {
+  const day = dayKey(now);
+  const gaps = state.gaps?.day === day ? state.gaps : null;
+  const waited = state.idleSince && dayKey(state.idleSince) === day ? now - state.idleSince : null;
+  return {
+    ...state,
+    timer: start('work', now, min, state.night),
+    gaps: waited == null ? gaps : { day, last: waited, prev: gaps?.last ?? null },
+    gapsBefore: gaps,
+  };
+};
+
 // Stop early: keep the minutes actually worked.
 export const stop = (state, now, min) => {
   const t = state.timer;
-  const log = t.phase === 'work' ? credit(state.log, t.day, t.dur - remaining(t, now), min) : state.log;
-  return { ...state, log, timer: idle() };
+  const worked = t.dur - remaining(t, now);
+  // A block stopped within a minute was a misclick: it doesn't count as a session.
+  if (t.phase === 'work' && worked < min) return { ...state, timer: idle(), gaps: state.gapsBefore };
+  const log = t.phase === 'work' ? credit(state.log, t.day, worked, min) : state.log;
+  // Only the end of a break starts the wait. Stopping work and restarting isn't one.
+  return { ...state, log, timer: idle(), idleSince: t.phase === 'break' ? now : null };
 };
 
 // The video is over or skipped: the break starts now.
 export const endVideo = (state, now, min) =>
-  state.timer.phase === 'video' ? { ...state, timer: start('break', now, min) } : state;
+  state.timer.phase === 'video' ? { ...state, timer: start('break', now, min, state.timer.night) } : state;
 
 // Once it plays, the video gets its own length (plus margin) and no more.
 // Set once, so a reload gives no extra time; `speedChanged` recalculates it.
@@ -43,14 +62,18 @@ export const limitVideo = (state, now, ms, speedChanged = false) =>
 
 // Apply every phase that has ended: work -> (video) -> break -> idle. Safe after a long absence.
 export const advance = (state, now, min, hasVideos = false) => {
-  let { timer: t, log } = state;
+  let { timer: t, log, idleSince } = state;
   while (t.phase !== 'idle' && t.left == null && now >= t.endsAt) {
     if (t.phase === 'work') {
       log = credit(log, t.day, t.dur, min);
-      t = start(hasVideos ? 'video' : 'break', t.endsAt, min);
-    } else t = t.phase === 'video' ? start('break', t.endsAt, min) : idle();
+      t = start(hasVideos ? 'video' : 'break', t.endsAt, min, t.night);
+    } else if (t.phase === 'video') t = start('break', t.endsAt, min, t.night);
+    else {
+      idleSince = t.endsAt;
+      t = idle();
+    }
   }
-  return t === state.timer ? state : { ...state, log, timer: t };
+  return t === state.timer ? state : { ...state, log, timer: t, idleSince };
 };
 
 // The last n calendar days, oldest first. Noon avoids daylight-saving surprises.
@@ -130,6 +153,13 @@ export const dailyDue = (due, now) => {
 export const onceDue = (due, now) => {
   const { date, timezone } = todayDue(due, now);
   return { date, timezone, lang: 'en', string: date.slice(0, 10), is_recurring: false };
+};
+
+export const duration = (ms) => {
+  const secs = Math.round(ms / 1000);
+  if (secs < 60) return `${secs} s`;
+  const mins = Math.round(secs / 60);
+  return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')} min`;
 };
 
 export const validLog = (log) =>
