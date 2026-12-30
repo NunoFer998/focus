@@ -1,4 +1,4 @@
-import { dayKey, sortByOrder, isDaily, isOverdue, todayDue } from './logic.js';
+import { dayKey, sortByOrder, isDaily, isOverdue, todayDue, pokemonFor, dailyDue, onceDue } from './logic.js';
 
 // Today's and overdue Todoist tasks. The token has its own key, so backups never include it.
 const API = 'https://api.todoist.com/api/v1';
@@ -23,13 +23,13 @@ async function call(path, options) {
 
 const explain = (error) => (error instanceof TypeError ? "Couldn't reach Todoist." : error.message);
 
-async function moveToToday(tasks) {
+async function setDue(tasks, makeDue = todayDue) {
   for (let i = 0; i < tasks.length; i += 100) {
     const batch = tasks.slice(i, i + 100);
     const commands = batch.map((task) => ({
       type: 'item_update',
       uuid: crypto.randomUUID(),
-      args: { id: task.id, due: todayDue(task.due, Date.now()) },
+      args: { id: task.id, due: makeDue(task.due, Date.now()) },
     }));
     const body = new URLSearchParams({ commands: JSON.stringify(commands) });
     const { sync_status } = await call('/sync', { method: 'POST', body });
@@ -50,7 +50,7 @@ $('reschedule').onclick = async () => {
   $('reschedule').disabled = true;
   let failed = '';
   try {
-    await moveToToday(shown.filter((task) => ids.includes(task.id)));
+    await setDue(shown.filter((task) => ids.includes(task.id)));
   } catch (error) {
     failed = explain(error);
   }
@@ -58,6 +58,20 @@ $('reschedule').onclick = async () => {
   if (failed) note(failed);
   $('reschedule').disabled = false;
 };
+
+const close = (task) => call(`/tasks/${encodeURIComponent(task.id)}/close`, { method: 'POST' });
+
+// Asks before completing. Resolves to the chosen action, or '' when cancelled.
+function ask(task, text) {
+  const dialog = $('confirm');
+  $('confirm-text').textContent = `Complete "${text}"?`;
+  $('confirm-forever').hidden = !task.due?.is_recurring;
+  $('confirm-tomorrow').hidden = !!task.due?.is_recurring;
+  $('confirm-done').textContent = task.due?.is_recurring ? 'Complete this time' : 'Complete';
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
+}
 
 function local() {
   const saved = { order: [], worked: {}, ...JSON.parse(localStorage.getItem(LOCAL) || '{}') };
@@ -113,14 +127,21 @@ function item(task) {
   };
   const worked = button('↻ Worked on it', `Worked on "${text}", not finished: move to the end`);
   worked.onclick = async () => {
-    // A daily task: complete it so Todoist counts it, then bring it back to today.
-    if (isDaily(task.due)) {
+    // Daily and one-time tasks: complete it so Todoist counts it, then bring it back to today.
+    // A one-time task becomes a daily one first.
+    const oneOff = !task.due?.is_recurring;
+    if (oneOff || isDaily(task.due)) {
       worked.disabled = box.disabled = true;
       let counted = false;
       try {
-        await call(`/tasks/${encodeURIComponent(task.id)}/close`, { method: 'POST' });
+        if (oneOff) {
+          await setDue([task], dailyDue);
+          li.classList.remove('special');
+          li.querySelector('.badge')?.remove();
+        }
+        await close(task);
         counted = true;
-        await moveToToday([task]);
+        await setDue([task]);
         late.remove();
         showOverdue();
         note('');
@@ -150,11 +171,30 @@ function item(task) {
     dragged = null;
     saveOrder();
   };
-  li.append(handle, label, late, count, worked);
+  const mon = Object.assign(document.createElement('img'), {
+    className: 'mon', alt: '', draggable: false,
+    src: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iii/emerald/${pokemonFor(task.id, dayKey(Date.now()))}.png`,
+  });
+  mon.onerror = () => (mon.style.visibility = 'hidden');
+  li.append(handle, mon, label, late, count, worked);
+  // One-off tasks stand out with a gym badge; anything that repeats doesn't.
+  if (!task.due?.is_recurring) {
+    li.classList.add('special');
+    const badge = Object.assign(document.createElement('img'), {
+      className: 'badge', alt: 'One-time task', title: 'One-time task', draggable: false,
+      src: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/badges/${(pokemonFor(task.id, '') % 8) + 1}.png`,
+    });
+    label.after(badge);
+  }
   box.onchange = async () => {
+    const choice = await ask(task, text);
+    if (!choice) return (box.checked = false);
     box.disabled = true;
     try {
-      await call(`/tasks/${encodeURIComponent(task.id)}/close`, { method: 'POST' });
+      // forever: drop the repeat first. tomorrow: add a daily one, so closing moves it on.
+      if (choice === 'forever') await setDue([task], onceDue);
+      if (choice === 'tomorrow') await setDue([task], dailyDue);
+      await close(task);
       li.remove();
       showOverdue();
       note($('task-list').children.length ? '' : 'All done for today.');

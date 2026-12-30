@@ -4,13 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Focus</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=VT323&display=swap">
   <link rel="stylesheet" href="style.css">
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" href="icon-192.png">
+  <link rel="icon" href="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/metronome.png">
   <meta name="theme-color" content="#14161a">
 </head>
 <body data-phase="idle">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <img id="buddy" alt="" hidden>
   <main>
+    <div class="window">
     <p id="phase" aria-live="polite">Ready</p>
     <p id="clock" role="timer">30:00</p>
     <div class="controls">
@@ -19,15 +23,16 @@
       <button id="stop" hidden>Stop</button>
     </div>
     <p>Worked today: <strong id="today">0</strong> min · Streak: <strong id="streak">0</strong> days</p>
+    </div>
 
-    <section id="tasks" aria-labelledby="tasks-title" hidden>
+    <section id="tasks" class="window" aria-labelledby="tasks-title" hidden>
       <h2 id="tasks-title">Today in Todoist</h2>
       <p id="tasks-note" aria-live="polite"></p>
       <button id="reschedule" hidden></button>
       <ul id="task-list"></ul>
     </section>
 
-    <section aria-labelledby="history-title">
+    <section class="window" aria-labelledby="history-title">
       <header>
         <h2 id="history-title">History (minutes)</h2>
         <label><input type="radio" name="range" value="7" checked> 7 days</label>
@@ -45,7 +50,7 @@
         <table><thead><tr><th>Day</th><th>Minutes</th></tr></thead><tbody id="rows"></tbody></table>
       </details>
     </section>
-    <details id="settings">
+    <details id="settings" class="window">
       <summary>Settings</summary>
       <form id="video-form">
         <label for="video-links">YouTube links, one per line</label>
@@ -79,7 +84,19 @@
       <button id="video-remove" hidden></button>
     </div>
   </dialog>
+  <dialog id="confirm" class="window" aria-labelledby="confirm-text">
+    <form method="dialog">
+      <p id="confirm-text"></p>
+      <div class="controls">
+        <button id="confirm-done" class="primary" value="done"></button>
+        <button id="confirm-tomorrow" value="tomorrow">Complete and repeat daily</button>
+        <button id="confirm-forever" value="forever">Complete for good</button>
+        <button value="" autofocus>Cancel</button>
+      </div>
+    </form>
+  </dialog>
   <script type="module" src="app.js"></script>
+  <script type="module" src="scene.js"></script>
   <script type="module" src="todoist.js"></script>
 </body>
 </html>

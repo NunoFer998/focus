@@ -74,4 +74,18 @@ assert.equal(L.youtubeId('https://vimeo.com/123'), null);
 assert.deepEqual(L.pickVideo(['a', 'b'], ['a'], 0.9), { id: 'b', seen: ['a', 'b'] });
 assert.deepEqual(L.pickVideo(['a', 'b'], ['a', 'b'], 0), { id: 'a', seen: ['a'] }); // not b twice
 
+for (let i = 0; i < 2000; i++) {
+  const n = L.pokemonFor(`task${i}`, '2026-12-30');
+  assert.ok(Number.isInteger(n) && n >= 1 && n <= 386);
+}
+assert.equal(L.pokemonFor('a', '2026-12-30'), L.pokemonFor('a', '2026-12-30'));
+
+// converting between one-time and daily
+const once = { date: '2026-12-20', timezone: null, lang: 'pt', string: '20 dez', is_recurring: false };
+assert.deepEqual(L.dailyDue(once, noon), { date: '2026-12-29', timezone: null, lang: 'en', string: 'every day', is_recurring: true });
+assert.equal(L.dailyDue({ ...once, date: '2026-12-20T09:30:00' }, noon).string, 'every day at 09:30');
+assert.ok(L.isDaily(L.dailyDue(once, noon)));
+assert.deepEqual(L.onceDue({ date: '2026-12-29', timezone: null, lang: 'en', string: 'every day', is_recurring: true }, noon),
+  { date: '2026-12-29', timezone: null, lang: 'en', string: '2026-12-29', is_recurring: false });
+
 console.log('ok');

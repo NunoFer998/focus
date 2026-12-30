@@ -98,8 +98,12 @@ function render(s) {
   $('clock').textContent = clock;
   if ($('phase').textContent !== label) $('phase').textContent = label;
   document.body.dataset.phase = t.phase;
+  document.body.dataset.paused = t.left != null ? 'yes' : '';
   document.title = running ? `${clock} ${label}` : 'Focus';
   $('start').hidden = running;
+  // No fiddling with settings during a block, a pause or a break.
+  $('settings').hidden = running;
+  if (running) $('settings').open = false;
   $('pause').hidden = !running;
   $('pause').textContent = t.left != null ? 'Resume' : 'Pause';
   $('stop').hidden = !running;

@@ -113,6 +113,25 @@ export const pickVideo = (list, seen, random) => {
   return { id, seen: [...kept, id] };
 };
 
+// One of the 386 Pokémon up to Emerald, fixed per task for the day.
+export const pokemonFor = (taskId, day) =>
+  ([...`${taskId} ${day}`].reduce((hash, ch) => Math.imul(hash ^ ch.charCodeAt(0), 16777619), 2166136261) >>> 0) % 386 + 1;
+
+// The same due turned into a daily repeat starting today, keeping any time of day.
+export const dailyDue = (due, now) => {
+  const moved = todayDue(due, now);
+  const at = !moved.date.includes('T') ? '' : moved.date.endsWith('Z')
+    ? ` at ${new Date(moved.date).toTimeString().slice(0, 5)}`
+    : ` at ${moved.date.slice(11, 16)}`;
+  return { ...moved, lang: 'en', string: `every day${at}`, is_recurring: true };
+};
+
+// The same due today with the repeat removed.
+export const onceDue = (due, now) => {
+  const { date, timezone } = todayDue(due, now);
+  return { date, timezone, lang: 'en', string: date.slice(0, 10), is_recurring: false };
+};
+
 export const validLog = (log) =>
   !!log && typeof log === 'object' && !Array.isArray(log) &&
   Object.entries(log).every(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isFinite(v) && v >= 0);
